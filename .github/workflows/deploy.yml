@@ -6,9 +6,12 @@
 # (see sst.config.ts). The Supabase URL and key and the Gemini key are SST
 # secrets in AWS, so the workflow needs no GitHub secrets.
 #
-# The checks run in their own job without permission to request the AWS token,
-# so the dev dependencies, the linter and the tests never see it. Actions are
-# pinned to commits, because a tag can be moved to other code.
+# The checks (linter, type check and tests) run in their own job without
+# permission to request the AWS token. The deploy job skips install scripts,
+# but its build still loads build tools such as Tailwind and TypeScript while
+# the token is available, so the role's reach depends on those packages too.
+# Actions are pinned to commits, because a tag can be moved to other code, and
+# checkout does not leave the GitHub token in .git/config.
 #
 # Setup: the repository variable AWS_DEPLOY_ROLE_ARN holds the role ARN, which
 # `npm run deploy` prints as deployRoleArn.
@@ -34,6 +37,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
@@ -64,6 +69,8 @@ jobs:
           fi
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc

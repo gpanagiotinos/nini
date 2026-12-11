@@ -152,6 +152,8 @@ begin
   if uid is null then
     raise exception 'not signed in';
   end if;
+  -- One create_list at a time per user, so parallel calls cannot all pass the count.
+  perform pg_advisory_xact_lock(hashtext('baby.create_list:' || uid::text));
   if (select count(*) from baby.lists l where l.created_by = uid) >= 3 then
     raise exception 'list limit reached';
   end if;
