@@ -1,0 +1,66 @@
+# Deploys the app to the production stage on AWS.
+#
+# It runs on every push to main and from the "Run workflow" button. AWS access
+# comes from the role nini-github-deploy through GitHub OIDC, so no AWS
+# keys are stored in GitHub. The role trusts only runs on main of this
+# repository (see sst.config.ts). The Supabase URL and key and the Gemini key
+# are SST secrets in AWS, so the workflow needs no GitHub secrets.
+#
+# Setup: the repository variable AWS_DEPLOY_ROLE_ARN holds the role ARN, which
+# `npm run deploy` prints as deployRoleArn.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # Needed to request the OIDC token for AWS.
+  contents: read
+
+# One deploy at a time. A newer push waits for the running deploy instead of cancelling it.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check
+        run: |
+          npx next typegen
+          npx tsc --noEmit
+          npm run lint
+          npm test
+
+      - name: Check the deploy role variable
+        env:
+          ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ -z "$ROLE_ARN" ]; then
+            echo "::error::Set the repository variable AWS_DEPLOY_ROLE_ARN to the ARN of nini-github-deploy."
+            exit 1
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: eu-central-1
+
+      - name: Deploy
+        run: npx sst deploy --stage production
+        env:
+          NODE_ENV: production
