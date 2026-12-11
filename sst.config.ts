@@ -73,7 +73,7 @@ export default $config({
  * A renamed or recreated repository with the same name does not match.
  * `gh api repos/gpanagiotinos/nini/actions/oidc/customization/sub` shows the prefix.
  */
-const GITHUB_DEPLOY_SUBJECT = "repo:gpanagiotinos@28587119/nini@REPOSITORY_ID:ref:refs/heads/main";
+const GITHUB_DEPLOY_SUBJECT = "repo:gpanagiotinos@28587119/nini@1492803403:ref:refs/heads/main";
 
 /**
  * Role that the GitHub Actions workflow assumes through OIDC. Only workflow

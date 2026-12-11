@@ -32,7 +32,7 @@ The app runs on AWS in eu-central-1 (Frankfurt), deployed with SST v4 from the `
    - `AWS_PROFILE=gpanagiotinos npx sst secret set SupabaseUrl <project URL> --stage production`
    - `AWS_PROFILE=gpanagiotinos npx sst secret set SupabasePublishableKey <publishable key> --stage production`
    - `AWS_PROFILE=gpanagiotinos npx sst secret set GeminiApiKey <key> --stage production`
-6. Replace `REPOSITORY_ID` in `GITHUB_DEPLOY_SUBJECT` (sst.config.ts) with the id of the GitHub repository (`gh api repos/gpanagiotinos/nini --jq .id`). Check the prefix with `gh api repos/gpanagiotinos/nini/actions/oidc/customization/sub`.
+6. The deploy role trusts only the main branch of `gpanagiotinos/nini` (repository id 1492803403), see `GITHUB_DEPLOY_SUBJECT` in sst.config.ts. A recreated repository gets a new id, which must be entered there.
 7. Deploy once with `npm run deploy`. Afterwards, check with `curl -sI https://nini.panagiotinos.com/en/login` that the security headers from next.config.ts arrive through CloudFront. Production is served at https://nini.panagiotinos.com. SST creates the certificate and the DNS records in the Route 53 zone of the same account, and the role `nini-github-deploy`, whose ARN it prints as `deployRoleArn`. The GitHub OIDC provider already exists, because the terrarium app created it.
 8. Store the role ARN as a repository variable: `gh variable set AWS_DEPLOY_ROLE_ARN --body <deployRoleArn> -R gpanagiotinos/nini`. From then on every push to main deploys through GitHub Actions.
 9. Apply every later migration with `psql` before pushing the app version that uses it.
