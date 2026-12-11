@@ -7,7 +7,7 @@ const schema = z.object({
   /** Without a key the app still reads the shop's product data, but no specifications. */
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
-  /** Page reads with the AI per list and day. */
+  /** Page reads with the AI per user and day. */
   AI_DAILY_READS: z.coerce.number().int().positive().default(40),
 });
 

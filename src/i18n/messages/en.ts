@@ -275,10 +275,10 @@ const en = {
     nameTooLong: "The name is too long.",
     invalidNumber: "Enter a valid number.",
     saveFailed: "Could not save. Please try again.",
+    listLimit: "You can create at most 3 lists.",
     noList: "Create or join a list first.",
   },
   notices: {
-    codeSent: "Code sent.",
     saved: "Saved.",
     linkRenewed: "The new invite link is ready.",
     aiLimit: "The daily limit of AI page reads is reached, so only the shop's basic product data was read.",

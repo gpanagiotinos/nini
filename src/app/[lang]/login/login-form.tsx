@@ -1,36 +1,73 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useActionState, useState } from "react";
-import { requestCode, verifyCode } from "@/app/actions/auth";
+import { useState, useTransition } from "react";
+import { z } from "zod";
 import type { FormState } from "@/app/actions/form-state";
-import { FormMessage, Label, SubmitButton } from "@/components/form-bits";
+import { FormMessage, Label } from "@/components/form-bits";
+import { supabaseBrowser } from "@/lib/supabase/client";
 import { useI18n } from "@/i18n/client";
 
-/**
- * Two steps: the email address, then the code from the email. Accounts are
- * created by invitation, so there is no sign-up.
+/*
+ * Sign-in with a one-time code by email, in two steps: the email address,
+ * then the code from the email.
+ *
+ * Both calls go from the browser straight to Supabase Auth, so Supabase's
+ * rate limits per IP address apply to each visitor. Through a Server Action
+ * every visitor would share the limits of the server's address.
+ *
+ * Accounts are by invitation. The Supabase project is shared with other apps
+ * and has sign-ups disabled, so the code is only sent to existing accounts
+ * (shouldCreateUser is false). The form shows the same answer whether or not
+ * the account exists.
  */
+
+const emailSchema = z.email();
+
+function isRateLimited(error: { status?: number; code?: string } | null): boolean {
+  return error?.status === 429 || error?.code === "over_email_send_rate_limit" || error?.code === "over_request_rate_limit";
+}
+
+/** Only paths of this app in the current language, so a crafted login link cannot send the user to another site. */
+function safeNext(next: string | null, locale: string): string {
+  return next && next.startsWith(`/${locale}/`) && !next.startsWith("//") && !next.includes("\\") ? next : `/${locale}`;
+}
+
 export function LoginForm() {
-  const { m } = useI18n();
-  const next = useSearchParams().get("next") ?? "";
-  const [step, setStep] = useState<"email" | "code">("email");
-  const [requestState, request] = useActionState(async (prev: FormState, formData: FormData) => {
-    const result = await requestCode(prev, formData);
-    if (result?.email && !result.error) setStep("code");
-    return result;
-  }, undefined);
-  const [verifyState, verify] = useActionState(verifyCode, undefined);
-  const email = requestState?.email;
-  const showCode = step === "code" && Boolean(email);
+  const { m, locale } = useI18n();
+  const next = useSearchParams().get("next");
+  const [email, setEmail] = useState<string | null>(null);
+  const [state, setState] = useState<FormState>(undefined);
+  const [pending, startTransition] = useTransition();
+
+  const requestCode = (formData: FormData) =>
+    startTransition(async () => {
+      const parsed = emailSchema.safeParse(String(formData.get("email") ?? "").trim().toLowerCase());
+      if (!parsed.success) return setState({ error: "invalidEmail" });
+      const { error } = await supabaseBrowser().auth.signInWithOtp({
+        email: parsed.data,
+        options: { shouldCreateUser: false },
+      });
+      if (isRateLimited(error)) return setState({ error: "tooManyRequests" });
+      setState(undefined);
+      setEmail(parsed.data);
+    });
+
+  const verifyCode = (formData: FormData) =>
+    startTransition(async () => {
+      const code = String(formData.get("code") ?? "").replace(/\s/g, "");
+      if (!email || !/^\d{6,10}$/.test(code)) return setState({ error: "invalidCode" });
+      const { error } = await supabaseBrowser().auth.verifyOtp({ email, token: code, type: "email" });
+      if (error) return setState({ error: isRateLimited(error) ? "tooManyRequests" : "invalidCode" });
+      // A full page load, so every screen starts with the new session.
+      window.location.assign(safeNext(next, locale));
+    });
 
   return (
     <div className="card p-5">
-      {showCode ? (
-        <form action={verify} className="space-y-4">
-          <p className="text-sm">{m.auth.codeSentTo(email!)}</p>
-          <input type="hidden" name="email" value={email} />
-          <input type="hidden" name="next" value={next} />
+      {email ? (
+        <form action={verifyCode} className="space-y-4">
+          <p className="text-sm">{m.auth.codeSentTo(email)}</p>
           <div>
             <Label htmlFor="code">{m.auth.code}</Label>
             <input
@@ -45,24 +82,31 @@ export function LoginForm() {
               className="field text-center text-2xl tracking-[0.3em]"
             />
           </div>
-          <FormMessage state={verifyState?.error ? verifyState : undefined} />
-          <SubmitButton pendingLabel={m.common.pleaseWait}>{m.auth.signIn}</SubmitButton>
+          <FormMessage state={state} />
+          <button type="submit" disabled={pending} className="btn btn-primary w-full">
+            {pending ? m.common.pleaseWait : m.auth.signIn}
+          </button>
           <button
             type="button"
-            onClick={() => setStep("email")}
+            onClick={() => {
+              setEmail(null);
+              setState(undefined);
+            }}
             className="w-full text-center text-sm font-medium text-accent underline"
           >
             {m.auth.otherEmail}
           </button>
         </form>
       ) : (
-        <form action={request} className="space-y-4">
+        <form action={requestCode} className="space-y-4">
           <div>
             <Label htmlFor="email">{m.auth.email}</Label>
             <input id="email" name="email" type="email" required autoComplete="email" className="field" />
           </div>
-          <FormMessage state={requestState?.error ? requestState : undefined} />
-          <SubmitButton pendingLabel={m.common.pleaseWait}>{m.auth.sendCode}</SubmitButton>
+          <FormMessage state={state} />
+          <button type="submit" disabled={pending} className="btn btn-primary w-full">
+            {pending ? m.common.pleaseWait : m.auth.sendCode}
+          </button>
         </form>
       )}
       <p className="mt-4 text-center text-xs text-muted">{m.auth.inviteOnly}</p>

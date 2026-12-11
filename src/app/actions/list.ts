@@ -20,7 +20,7 @@ export async function createList(_prev: FormState, formData: FormData): Promise<
     list_name: parsed.data.listName,
     member_name: parsed.data.displayName,
   });
-  if (error) return { error: "saveFailed" };
+  if (error) return { error: error.message.includes("list limit") ? "listLimit" : "saveFailed" };
   return { message: "saved" };
 }
 

@@ -72,3 +72,16 @@ describe("parsePage", () => {
     expect(parsePage(html, "https://a.example").title).toBe("T");
   });
 });
+
+describe("hostile pages", () => {
+  it.each([
+    ["unclosed meta tags", "<meta ".repeat(500000)],
+    ["unclosed comments", "<!--".repeat(700000)],
+    ["unclosed JSON-LD scripts", '<script type="application/ld+json">{'.repeat(80000)],
+    ["unclosed tags", "<a".repeat(1000000)],
+  ])("reads 3 MB of %s in linear time", (_name, html) => {
+    const started = performance.now();
+    parsePage(html.slice(0, 3 * 1024 * 1024), "https://a.example");
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+});

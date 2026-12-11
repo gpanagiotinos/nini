@@ -10,13 +10,17 @@ Nini ("νίνι" is Greek for baby) is a shared baby wishlist for two parents. Y
 
 Members can correct every value. A value entered by a member is kept when the page is read again.
 
-The cost stays small. Each read sends at most 20,000 characters of page text, thinking is set to its lowest level, and every list has a daily limit of AI reads (`AI_DAILY_READS`, 40 by default). Without a Gemini key the app still works and reads only the shop's published data.
+The cost stays small. Each read sends at most 20,000 characters of page text, thinking is set to its lowest level, and every user has a daily limit of AI reads (`AI_DAILY_READS`, 40 by default). Without a Gemini key the app still works and reads only the shop's published data.
 
 ## Security
 
-- The server downloads links that members paste. `src/lib/page/fetch.ts` checks that every host and every redirect resolves to public IP addresses only, and limits the time and size of each download.
-- Row level security in Postgres limits every query to the lists the user is a member of. A list is joined only through its invite link, which holds 128 random bits.
+- The server downloads links that members paste. `src/lib/page/fetch.ts` refuses every connection to a private IP address inside the connection's own DNS lookup, so the address that was checked is the address that is used, also after redirects. Each download has a time and size limit.
+- The page HTML is parsed in one linear pass with htmlparser2, so a page built to slow the parser down cannot block the server.
+- Row level security in Postgres limits every query to the lists the user is a member of. Column grants limit which columns a member can change, so the keys that decide access cannot be rewritten through the Data API. A list is joined only through its invite link, which holds 128 random bits.
+- A user can create at most 3 lists and has a daily limit of AI reads.
+- Sign-in calls Supabase Auth from the browser, so Supabase's rate limits per IP address apply to each visitor.
 - The Gemini key is an SST secret that only the server function receives.
+- The deploy workflow runs the checks in a job without access to the AWS token, installs packages without install scripts in the deploy job, and pins its actions to commits.
 
 ## Stack
 
@@ -64,7 +68,7 @@ Create a local account in Supabase Studio (http://127.0.0.1:55623) under Authent
 | --- | --- |
 | `src/app/[lang]/(app)` | The signed-in screens: Wishlist, Item, Checklist, Settings. |
 | `src/app/[lang]/login`, `join` | Sign-in with a code, and joining a list through an invite link. |
-| `src/app/actions` | Server Actions. Each one validates its input with zod and runs as the signed-in user. |
+| `src/app/actions` | Server Actions for all writes. Each one validates its input with zod and runs as the signed-in user. |
 | `src/lib/page` | Safe download of shop pages and parsing of their product data. |
 | `src/lib/gemini.ts`, `read-product.ts` | The AI reading and how it is combined with the shop's data. |
 | `src/lib/checks.ts`, `requirements.ts`, `specs.ts` | Specifications, requirements and the checks. |

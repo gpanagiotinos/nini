@@ -1,8 +1,15 @@
+import { Parser } from "htmlparser2";
+
 /**
  * Reads product data from the HTML of a shop page without the AI. Most shops
  * publish their products for search engines as JSON-LD (schema.org Product)
  * and Open Graph meta tags, which give the name, image, brand and price for
  * free. The visible text goes to the AI for the specifications.
+ *
+ * The HTML comes from any page a member links to, so it is read in one pass
+ * with htmlparser2, whose time grows linearly with the size of the page.
+ * Regular expressions over the whole page could take minutes on a page
+ * built to defeat them.
  */
 
 export type PageData = {
@@ -63,19 +70,86 @@ export function parsePrice(value: unknown): number | undefined {
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
-/** Attributes of every <meta> tag, keyed by property or name in lower case. */
-export function readMetaTags(html: string): Map<string, string> {
-  const tags = new Map<string, string>();
-  for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
-    const attrs = new Map<string, string>();
-    for (const m of tag.matchAll(/([a-z:-]+)\s*=\s*("([^"]*)"|'([^']*)')/gi)) {
-      attrs.set(m[1].toLowerCase(), m[3] ?? m[4] ?? "");
-    }
-    const key = (attrs.get("property") ?? attrs.get("name") ?? attrs.get("itemprop"))?.toLowerCase();
-    const content = attrs.get("content");
-    if (key && content !== undefined && !tags.has(key)) tags.set(key, content);
-  }
-  return tags;
+/** Elements whose text is not visible. */
+const HIDDEN = new Set(["head", "script", "style", "noscript", "svg", "template", "iframe", "object"]);
+/** Elements that start a new line in the visible text. */
+const BLOCKS = new Set([
+  "p", "div", "section", "article", "li", "ul", "ol", "tr", "table", "h1", "h2", "h3", "h4", "h5", "h6",
+  "dt", "dd", "dl", "br", "hr", "header", "footer", "main", "aside", "nav", "figure", "figcaption",
+]);
+
+type Scan = {
+  /** Content of every <meta> tag, keyed by property, name or itemprop in lower case. The first tag wins. */
+  meta: Map<string, string>;
+  /** Text of every JSON-LD script. */
+  jsonLd: string[];
+  title?: string;
+  /** Visible text with a line break for block elements and " | " after table cells. */
+  text: string;
+};
+
+/** Reads a page in one pass. Entities in text and attributes are decoded by the parser. */
+export function scanHtml(html: string, maxText: number): Scan {
+  const scan: Scan = { meta: new Map(), jsonLd: [], text: "" };
+  const parts: string[] = [];
+  let textLength = 0;
+  let hidden = 0;
+  let jsonLd: string | null = null;
+  let title: string | null = null;
+
+  const parser = new Parser(
+    {
+      onopentag(name, attrs) {
+        if (name === "meta") {
+          const key = (attrs.property ?? attrs.name ?? attrs.itemprop)?.toLowerCase();
+          if (key && attrs.content !== undefined && !scan.meta.has(key)) scan.meta.set(key, attrs.content);
+        } else if (name === "script" && attrs.type?.trim().toLowerCase() === "application/ld+json") {
+          jsonLd = "";
+        } else if (name === "title" && scan.title === undefined) {
+          title = "";
+        }
+        if (HIDDEN.has(name)) hidden++;
+        else if (BLOCKS.has(name)) parts.push("\n");
+      },
+      ontext(data) {
+        if (jsonLd !== null) jsonLd += data;
+        else if (title !== null) title += data;
+        else if (hidden === 0 && textLength < maxText * 2) {
+          parts.push(data);
+          textLength += data.length;
+        }
+      },
+      onclosetag(name) {
+        if (name === "script" && jsonLd !== null) {
+          scan.jsonLd.push(jsonLd);
+          jsonLd = null;
+        } else if (name === "title" && title !== null) {
+          scan.title = title;
+          title = null;
+        }
+        if (HIDDEN.has(name)) hidden = Math.max(0, hidden - 1);
+        else if (name === "td" || name === "th") parts.push(" | ");
+        else if (BLOCKS.has(name)) parts.push("\n");
+      },
+    },
+    { decodeEntities: true, lowerCaseTags: true, lowerCaseAttributeNames: true },
+  );
+  parser.write(html);
+  parser.end();
+
+  scan.text = parts
+    .join("")
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line && line !== "|")
+    .join("\n")
+    .slice(0, maxText);
+  return scan;
+}
+
+/** Visible text of a page, see scanHtml. */
+export function htmlToText(html: string, maxText: number): string {
+  return scanHtml(html, maxText).text;
 }
 
 type Json = Record<string, unknown>;
@@ -103,11 +177,11 @@ export function findProducts(node: unknown, found: Json[] = [], depth = 0): Json
   return found;
 }
 
-function readJsonLd(html: string): Json[] {
+function readJsonLd(scripts: string[]): Json[] {
   const products: Json[] = [];
-  for (const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const script of scripts) {
     try {
-      findProducts(JSON.parse(m[1].trim()), products);
+      findProducts(JSON.parse(script.trim()), products);
     } catch {
       // Shops sometimes publish invalid JSON-LD. The meta tags and the AI still apply.
     }
@@ -154,33 +228,12 @@ function absoluteUrl(value: string | undefined, base: string): string | undefine
   }
 }
 
-const BLOCK_TAGS = /<\/?(p|div|section|article|li|ul|ol|tr|table|h[1-6]|dt|dd|dl|br|hr|header|footer)\b[^>]*>/gi;
-
-/**
- * Visible text of a page, with line breaks for block elements and " | "
- * between table cells, so specification tables stay readable for the AI.
- */
-export function htmlToText(html: string, maxText: number): string {
-  const body = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<head\b[\s\S]*?<\/head>/gi, " ")
-    .replace(/<(script|style|noscript|svg|template|iframe)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<\/(td|th)>/gi, " | ")
-    .replace(BLOCK_TAGS, "\n")
-    .replace(/<[^>]+>/g, " ");
-  return decodeEntities(body)
-    .split("\n")
-    .map((line) => line.replace(/\s+/g, " ").trim())
-    .filter((line) => line && line !== "|")
-    .join("\n")
-    .slice(0, maxText);
-}
-
 export function parsePage(html: string, pageUrl: string, maxText = 20000): PageData {
-  const meta = readMetaTags(html);
-  const product = readJsonLd(html)[0] ?? {};
+  const scan = scanHtml(html, maxText);
+  const meta = scan.meta;
+  const product = readJsonLd(scan.jsonLd)[0] ?? {};
   const offer = readOffer(product);
-  const titleTag = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+  const titleTag = scan.title;
 
   let shop = clean(meta.get("og:site_name"), 100);
   if (!shop) {
@@ -207,6 +260,6 @@ export function parsePage(html: string, pageUrl: string, maxText = 20000): PageD
     price: offer.price ?? metaPrice,
     currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : undefined,
     shop,
-    text: htmlToText(html, maxText),
+    text: scan.text,
   };
 }

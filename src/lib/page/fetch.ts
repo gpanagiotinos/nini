@@ -1,16 +1,18 @@
 import "server-only";
-import { lookup } from "node:dns/promises";
+import { lookup, type LookupAddress, type LookupOptions } from "node:dns";
+import { isIP } from "node:net";
+import { Agent, fetch, type Response } from "undici";
 import { isAllowedUrl, isPrivateAddress } from "./address";
 
 /**
  * Downloads a shop page for the page reader. The link comes from a member, so
- * every address, including each redirect, must resolve to public IP
- * addresses only, and the download has a time and size limit.
+ * every connection, including each redirect, may only go to public IP
+ * addresses, and the download has a time and size limit.
  *
- * Known limit: fetch resolves the host name again after the check, so a DNS
- * server that answers differently the second time could still reach a private
- * address. Only signed-in members can start a download, which limits who
- * could try this.
+ * The address check runs inside the connection: the agent's DNS lookup
+ * refuses private addresses, so the address that was checked is the address
+ * that is used. A host name that resolves to a public address for a check and
+ * to a private one for the connection (DNS rebinding) therefore fails.
  */
 
 const TIMEOUT_MS = 8000;
@@ -20,17 +22,41 @@ const MAX_REDIRECTS = 4;
 /** An honest user agent. Some shops block it, and the AI then reads the page through Google instead. */
 const USER_AGENT = "Mozilla/5.0 (compatible; Nini/1.0; +https://github.com/gpanagiotinos/nini)";
 
+const BLOCKED = "EBLOCKEDADDRESS";
+
+type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
+
+/** DNS lookup for the agent's connections that refuses private addresses. */
+function publicOnlyLookup(hostname: string, options: LookupOptions, callback: LookupCallback) {
+  lookup(hostname, { ...options, all: true }, (err, addresses) => {
+    if (err) return callback(err, []);
+    if (addresses.length === 0 || addresses.some((a) => isPrivateAddress(a.address))) {
+      return callback(Object.assign(new Error(`Blocked address for ${hostname}`), { code: BLOCKED }), []);
+    }
+    if (options.all) callback(null, addresses);
+    else callback(null, addresses[0].address, addresses[0].family);
+  });
+}
+
+const agent = new Agent({ connect: { lookup: publicOnlyLookup } });
+
+function isBlockedError(error: unknown): boolean {
+  for (let e = error as { code?: string; cause?: unknown } | undefined; e; e = e.cause as typeof e) {
+    if (e.code === BLOCKED) return true;
+  }
+  return false;
+}
+
 export type FetchResult = { ok: true; html: string; url: string } | { ok: false; reason: "blocked" | "notHtml" | "failed" };
 
-async function isPublicHost(url: URL): Promise<boolean> {
+/**
+ * Checks the form of the link. An IP address in the link does not go through
+ * DNS, so it is checked here. Host names are checked by publicOnlyLookup.
+ */
+function isAllowedTarget(url: URL): boolean {
   if (!isAllowedUrl(url)) return false;
-  try {
-    const host = url.hostname.replace(/^\[|\]$/g, "");
-    const addresses = await lookup(host, { all: true, verbatim: true });
-    return addresses.length > 0 && addresses.every((a) => !isPrivateAddress(a.address));
-  } catch {
-    return false;
-  }
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  return isIP(host) === 0 || !isPrivateAddress(host);
 }
 
 async function readLimited(res: Response): Promise<Uint8Array | null> {
@@ -73,8 +99,9 @@ export async function fetchPage(link: string): Promise<FetchResult> {
   let url = new URL(link);
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      if (!(await isPublicHost(url))) return { ok: false, reason: "blocked" };
+      if (!isAllowedTarget(url)) return { ok: false, reason: "blocked" };
       const res = await fetch(url, {
+        dispatcher: agent,
         redirect: "manual",
         signal,
         headers: {
@@ -104,7 +131,7 @@ export async function fetchPage(link: string): Promise<FetchResult> {
       return { ok: true, html: decode(bytes, type), url: url.href };
     }
     return { ok: false, reason: "failed" };
-  } catch {
-    return { ok: false, reason: "failed" };
+  } catch (error) {
+    return { ok: false, reason: isBlockedError(error) ? "blocked" : "failed" };
   }
 }

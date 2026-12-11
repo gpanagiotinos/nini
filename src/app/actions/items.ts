@@ -25,13 +25,13 @@ function parseLink(value: FormDataEntryValue | null): URL | null {
 }
 
 /**
- * Takes one AI page read from the daily limit of the list. Without an API key
- * the AI is off and nothing is counted.
+ * Takes one AI page read from the user's daily limit. Without an API key the
+ * AI is off and nothing is counted.
  */
-async function allowAi(supabase: Supabase, listId: string): Promise<{ useAi: boolean; limited: boolean }> {
+async function allowAi(supabase: Supabase): Promise<{ useAi: boolean; limited: boolean }> {
   const { GEMINI_API_KEY, AI_DAILY_READS } = env();
   if (!GEMINI_API_KEY) return { useAi: false, limited: false };
-  const { data, error } = await supabase.rpc("use_ai_read", { lid: listId, max_reads: AI_DAILY_READS });
+  const { data, error } = await supabase.rpc("use_ai_read", { max_reads: AI_DAILY_READS });
   if (error) return { useAi: false, limited: false };
   return { useAi: data === true, limited: data !== true };
 }
@@ -67,7 +67,7 @@ export async function addItem(_prev: FormState, formData: FormData): Promise<For
   if (!url) return { error: "invalidUrl" };
 
   const locale = await getActionLocale();
-  const ai = await allowAi(supabase, listId);
+  const ai = await allowAi(supabase);
   const read = await readProduct(url.href, { locale, useAi: ai.useAi });
   if (read.blocked) return { error: "blockedUrl" };
 
@@ -99,7 +99,7 @@ export async function readItemAgain(itemId: string): Promise<FormState> {
   const { supabase } = await getSession();
   const { data: item, error } = await supabase
     .from("items")
-    .select("id, list_id, url, specs, image_url, brand, price, currency, shop")
+    .select("id, url, specs, image_url, brand, price, currency, shop")
     .eq("id", itemId)
     .maybeSingle();
   if (error || !item) return { error: "generic" };
@@ -107,7 +107,7 @@ export async function readItemAgain(itemId: string): Promise<FormState> {
   if (!url) return { error: "invalidUrl" };
 
   const locale = await getActionLocale();
-  const ai = await allowAi(supabase, item.list_id);
+  const ai = await allowAi(supabase);
   const read = await readProduct(url.href, { locale, useAi: ai.useAi });
   if (read.blocked) return { error: "blockedUrl" };
   const stored = parseSpecs(item.specs);

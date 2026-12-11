@@ -8,6 +8,9 @@
 -- protected by row level security: a user reads and changes only the lists
 -- they are a member of. Lists are created and joined through the functions
 -- create_list and join_list, so there is no insert policy on lists or members.
+-- Column grants (at the end) limit which columns a member can write, so the
+-- keys that decide access (list_id, user_id, created_by, added_by) cannot be
+-- changed through the Data API.
 --
 -- The schema must also be listed under "Exposed schemas" in the Supabase API
 -- settings, so the Data API serves it.
@@ -64,13 +67,13 @@ create table baby.items (
 );
 create index items_list_idx on baby.items (list_id, created_at);
 
--- Page reads with the AI per list and day, to limit the cost. Only the
--- function use_ai_read changes it, so members cannot reset the count.
+-- Page reads with the AI per user and day, to limit the cost. Only the
+-- function use_ai_read changes it, so users cannot reset the count.
 create table baby.ai_usage (
-  list_id uuid not null references baby.lists (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
   day date not null,
   reads int not null default 0,
-  primary key (list_id, day)
+  primary key (user_id, day)
 );
 
 -- Row level security ---------------------------------------------------------
@@ -134,6 +137,8 @@ create policy "member manages items" on baby.items
 -- Functions -------------------------------------------------------------------
 
 -- Creates a list and makes the caller its first member, in one transaction.
+-- A user can create at most 3 lists, because every list starts a new set of
+-- data and a user should not be able to create them without limit.
 create function baby.create_list(list_name text, member_name text)
 returns uuid
 language plpgsql
@@ -146,6 +151,9 @@ declare
 begin
   if uid is null then
     raise exception 'not signed in';
+  end if;
+  if (select count(*) from baby.lists l where l.created_by = uid) >= 3 then
+    raise exception 'list limit reached';
   end if;
   insert into baby.lists (name, created_by) values (list_name, uid) returning id into lid;
   insert into baby.members (list_id, user_id, display_name) values (lid, uid, nullif(member_name, ''));
@@ -178,22 +186,26 @@ begin
 end;
 $$;
 
--- Counts one AI page read for a list and returns false when the daily limit is reached.
-create function baby.use_ai_read(lid uuid, max_reads int)
+-- Counts one AI page read for the caller and returns false when the daily
+-- limit is reached. The server passes the limit from its configuration. A
+-- user who calls the function directly with a higher limit only raises their
+-- own count, because the AI request itself is made by the server.
+create function baby.use_ai_read(max_reads int)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
+  uid uuid := (select auth.uid());
   n int;
 begin
-  if not baby.is_member(lid) then
-    raise exception 'not a member';
+  if uid is null then
+    raise exception 'not signed in';
   end if;
-  insert into baby.ai_usage as u (list_id, day, reads)
-  values (lid, current_date, 1)
-  on conflict (list_id, day) do update set reads = u.reads + 1
+  insert into baby.ai_usage as u (user_id, day, reads)
+  values (uid, current_date, 1)
+  on conflict (user_id, day) do update set reads = u.reads + 1
   where u.reads < max_reads
   returning u.reads into n;
   return n is not null;
@@ -203,16 +215,36 @@ $$;
 -- Data API access --------------------------------------------------------------
 -- Only signed-in users use this schema, so anon gets no access at all.
 -- Functions are executable by PUBLIC by default, which includes anon.
+--
+-- Signed-in users get column grants instead of table grants. A member can
+-- change only the columns the app edits. The columns that decide access and
+-- authorship are written by the functions above or by column defaults.
 
 revoke execute on all functions in schema baby from public;
 alter default privileges for role postgres in schema baby revoke execute on functions from public;
 
 grant usage on schema baby to authenticated, service_role;
-grant select, insert, update, delete on all tables in schema baby to authenticated;
+
+grant select, delete on baby.lists to authenticated;
+grant update (name, requirements, invite_code) on baby.lists to authenticated;
+
+grant select, delete on baby.members to authenticated;
+grant update (display_name) on baby.members to authenticated;
+
+grant select, delete on baby.items to authenticated;
+grant insert (
+  list_id, category, checklist_key, title, url, image_url, shop, brand, price, currency,
+  status, priority, notes, specs, read_status, read_at
+) on baby.items to authenticated;
+grant update (
+  category, checklist_key, title, url, image_url, shop, brand, price, currency,
+  status, priority, notes, specs, read_status, read_at, updated_at
+) on baby.items to authenticated;
+
+-- ai_usage: no grant. Only use_ai_read uses it.
+
 grant all on all tables in schema baby to service_role;
 grant execute on all functions in schema baby to authenticated, service_role;
-alter default privileges for role postgres in schema baby
-  grant select, insert, update, delete on tables to authenticated;
 alter default privileges for role postgres in schema baby
   grant all on tables to service_role;
 alter default privileges for role postgres in schema baby
