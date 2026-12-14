@@ -2,7 +2,7 @@
 /// <reference path="./.sst/platform/config.d.ts" />
 
 /**
- * AWS deployment of Nini with SST v4.
+ * AWS deployment of Mpempe with SST v4.
  *
  * - Web: the Next.js app on Lambda and CloudFront, built with OpenNext.
  * - Supabase: the shared panagiotinos-com project. Its URL and publishable key
@@ -14,12 +14,12 @@
  *
  * GitHub Actions deploys every push to main (.github/workflows/deploy.yml).
  * `npm run deploy` deploys from a computer with the gpanagiotinos AWS profile.
- * Production is served at https://nini.panagiotinos.com.
+ * Production is served at https://mpempe.panagiotinos.com.
  */
 export default $config({
   app(input) {
     return {
-      name: "nini",
+      name: "mpempe",
       removal: input?.stage === "production" ? "retain" : "remove",
       protect: ["production"].includes(input?.stage),
       home: "aws",
@@ -43,7 +43,7 @@ export default $config({
       domain:
         $app.stage === "production"
           ? {
-              name: "nini.panagiotinos.com",
+              name: "mpempe.panagiotinos.com",
               dns: sst.aws.dns({ zone: "Z01954121L2F2FFT96Y5X" }),
             }
           : undefined,
@@ -71,13 +71,13 @@ export default $config({
  * The only repository and branch that may deploy, in GitHub's immutable
  * subject format, which names the owner and the repository by name and id.
  * A renamed or recreated repository with the same name does not match.
- * `gh api repos/gpanagiotinos/nini/actions/oidc/customization/sub` shows the prefix.
+ * `gh api repos/gpanagiotinos/mpempe/actions/oidc/customization/sub` shows the prefix.
  */
-const GITHUB_DEPLOY_SUBJECT = "repo:gpanagiotinos@28587119/nini@1492803403:ref:refs/heads/main";
+const GITHUB_DEPLOY_SUBJECT = "repo:gpanagiotinos@28587119/mpempe@1492803403:ref:refs/heads/main";
 
 /**
  * Role that the GitHub Actions workflow assumes through OIDC. Only workflow
- * runs on the main branch of gpanagiotinos/nini receive a token that matches
+ * runs on the main branch of gpanagiotinos/mpempe receive a token that matches
  * the trust policy. The role has AdministratorAccess, because SST creates IAM
  * roles, Lambda functions, CloudFront, S3, Route 53 records and SSM
  * parameters, and a narrower policy breaks when SST adds a resource.
@@ -91,7 +91,7 @@ function githubDeployRole() {
   });
 
   const role = new aws.iam.Role("GithubDeployRole", {
-    name: "nini-github-deploy",
+    name: "mpempe-github-deploy",
     maxSessionDuration: 3600,
     assumeRolePolicy: aws.iam.getPolicyDocumentOutput({
       statements: [

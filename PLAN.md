@@ -16,7 +16,7 @@ Tested locally on 2026-12-11 with two accounts: sign-in, creating and joining a 
 
 ## Deployment
 
-The app runs on AWS in eu-central-1 (Frankfurt), deployed with SST v4 from the `gpanagiotinos` AWS profile, and uses the shared Supabase project `panagiotinos-com`. That project also serves the finance app, the personal website and the terrarium app, so Nini follows the same rules as terrarium:
+The app runs on AWS in eu-central-1 (Frankfurt), deployed with SST v4 from the `gpanagiotinos` AWS profile, and uses the shared Supabase project `panagiotinos-com`. That project also serves the finance app, the personal website and the terrarium app, so Mpempe follows the same rules as terrarium:
 
 - All its tables are in the `baby` schema. Nothing touches `public` or `auth.users`.
 - Its migrations stay in this repository and are applied with `psql`, not with `supabase db push`.
@@ -32,15 +32,15 @@ The app runs on AWS in eu-central-1 (Frankfurt), deployed with SST v4 from the `
    - `AWS_PROFILE=gpanagiotinos npx sst secret set SupabaseUrl <project URL> --stage production`
    - `AWS_PROFILE=gpanagiotinos npx sst secret set SupabasePublishableKey <publishable key> --stage production`
    - `AWS_PROFILE=gpanagiotinos npx sst secret set GeminiApiKey <key> --stage production`
-6. The deploy role trusts only the main branch of `gpanagiotinos/nini` (repository id 1492803403), see `GITHUB_DEPLOY_SUBJECT` in sst.config.ts. A recreated repository gets a new id, which must be entered there.
-7. Deploy once with `npm run deploy`. Afterwards, check with `curl -sI https://nini.panagiotinos.com/en/login` that the security headers from next.config.ts arrive through CloudFront. Production is served at https://nini.panagiotinos.com. SST creates the certificate and the DNS records in the Route 53 zone of the same account, and the role `nini-github-deploy`, whose ARN it prints as `deployRoleArn`. The GitHub OIDC provider already exists, because the terrarium app created it.
-8. Store the role ARN as a repository variable: `gh variable set AWS_DEPLOY_ROLE_ARN --body <deployRoleArn> -R gpanagiotinos/nini`. From then on every push to main deploys through GitHub Actions.
+6. The deploy role trusts only the main branch of `gpanagiotinos/mpempe` (repository id 1492803403), see `GITHUB_DEPLOY_SUBJECT` in sst.config.ts. A recreated repository gets a new id, which must be entered there.
+7. Deploy once with `npm run deploy`. Afterwards, check with `curl -sI https://mpempe.panagiotinos.com/en/login` that the security headers from next.config.ts arrive through CloudFront. Production is served at https://mpempe.panagiotinos.com. SST creates the certificate and the DNS records in the Route 53 zone of the same account, and the role `mpempe-github-deploy`, whose ARN it prints as `deployRoleArn`. The GitHub OIDC provider already exists, because the terrarium app created it.
+8. Store the role ARN as a repository variable: `gh variable set AWS_DEPLOY_ROLE_ARN --body <deployRoleArn> -R gpanagiotinos/mpempe`. From then on every push to main deploys through GitHub Actions.
 9. Apply every later migration with `psql` before pushing the app version that uses it.
 
 ### Inviting a User
 
 1. In Authentication > Users, choose "Add user" and "Create new user" with "Auto confirm user". A person who already has an account in the shared project needs nothing.
-2. The person opens https://nini.panagiotinos.com and signs in with the code from the email.
+2. The person opens https://mpempe.panagiotinos.com and signs in with the code from the email.
 3. To share a list, a member copies the invite link from Settings and sends it.
 
 ## Ideas for Later

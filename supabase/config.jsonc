@@ -2,7 +2,7 @@
   "$schema": "https://supabase.com/schemas/config/v1.json",
   // Local development only. Production uses the shared panagiotinos-com project.
   // The ports are 556xx, so this runs next to the terrarium project (553xx).
-  "project_id": "nini",
+  "project_id": "mpempe",
 
   "api": {
     "enabled": true,

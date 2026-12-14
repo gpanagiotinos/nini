@@ -20,7 +20,7 @@ const MAX_BYTES = 3 * 1024 * 1024;
 const MAX_REDIRECTS = 4;
 
 /** An honest user agent. Some shops block it, and the AI then reads the page through Google instead. */
-const USER_AGENT = "Mozilla/5.0 (compatible; Nini/1.0; +https://github.com/gpanagiotinos/nini)";
+const USER_AGENT = "Mozilla/5.0 (compatible; Mpempe/1.0; +https://github.com/gpanagiotinos/mpempe)";
 
 const BLOCKED = "EBLOCKEDADDRESS";
 

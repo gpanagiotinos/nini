@@ -1,4 +1,4 @@
--- Nini (baby wishlist) schema.
+-- Mpempe (baby wishlist) schema.
 --
 -- The app shares a Supabase project (and its auth.users) with other apps, so
 -- all its objects live in the "baby" schema and nothing here changes

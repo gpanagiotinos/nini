@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Nini",
-    short_name: "Nini",
+    name: "Mpempe",
+    short_name: "Mpempe",
     description: "A shared baby wishlist that reads product pages and checks them against your needs.",
     start_url: "/",
     display: "standalone",

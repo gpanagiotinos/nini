@@ -1,7 +1,7 @@
 # Checks and deploys the app to the production stage on AWS.
 #
 # It runs on every push to main and from the "Run workflow" button. AWS access
-# comes from the role nini-github-deploy through GitHub OIDC, so no AWS keys
+# comes from the role mpempe-github-deploy through GitHub OIDC, so no AWS keys
 # are stored in GitHub. The role trusts only runs on main of this repository
 # (see sst.config.ts). The Supabase URL and key and the Gemini key are SST
 # secrets in AWS, so the workflow needs no GitHub secrets.
@@ -64,7 +64,7 @@ jobs:
           ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
           if [ -z "$ROLE_ARN" ]; then
-            echo "::error::Set the repository variable AWS_DEPLOY_ROLE_ARN to the ARN of nini-github-deploy."
+            echo "::error::Set the repository variable AWS_DEPLOY_ROLE_ARN to the ARN of mpempe-github-deploy."
             exit 1
           fi
 

@@ -1,6 +1,6 @@
-# Nini
+# Mpempe
 
-Nini ("νίνι" is Greek for baby) is a shared baby wishlist for two parents. You paste the link of a product you like, and the app reads the product page: name, price, image and the specifications that matter, such as the folded size of a stroller. It then checks every product against your own requirements, for example "the folded stroller fits in the trunk of our car" or "the car seat is i-Size". A newborn checklist shows what is still missing. The interface is available in English and Greek and installs on the phone home screen.
+Mpempe ("μπεμπέ" is Greek for baby) is a shared baby wishlist for two parents. You paste the link of a product you like, and the app reads the product page: name, price, image and the specifications that matter, such as the folded size of a stroller. It then checks every product against your own requirements, for example "the folded stroller fits in the trunk of our car" or "the car seat is i-Size". A newborn checklist shows what is still missing. The interface is available in English and Greek and installs on the phone home screen.
 
 ## How a Product Is Read
 

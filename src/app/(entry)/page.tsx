@@ -18,7 +18,7 @@ export default function EntryPage() {
     <>
       <script dangerouslySetInnerHTML={{ __html: script }} />
       <noscript>
-        <a href={`/${DEFAULT_LOCALE}`}>Nini</a>
+        <a href={`/${DEFAULT_LOCALE}`}>Mpempe</a>
       </noscript>
     </>
   );

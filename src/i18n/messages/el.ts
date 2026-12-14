@@ -3,7 +3,7 @@ import type { Messages } from "../messages";
 /** Greek texts. The Messages type makes the build fail when a text is missing. */
 const el: Messages = {
   meta: {
-    title: "Nini",
+    title: "Μπεμπέ",
     description: "Κοινή λίστα για το μωρό, που διαβάζει τις σελίδες των προϊόντων και τις ελέγχει με τις ανάγκες σας.",
   },
   nav: { list: "Λίστα", checklist: "Τι χρειάζομαι", settings: "Ρυθμίσεις", main: "Κύριο μενού" },
@@ -24,7 +24,7 @@ const el: Messages = {
     copied: "Αντιγράφηκε",
   },
   auth: {
-    appName: "Nini",
+    appName: "Μπεμπέ",
     tagline: "Η λίστα μας για το μωρό, ελεγμένη και κοινή.",
     email: "Email",
     sendCode: "Αποστολή κωδικού σύνδεσης",

@@ -7,7 +7,7 @@ import type { CheckKey, CheckResult } from "@/lib/checks";
  */
 const en = {
   meta: {
-    title: "Nini",
+    title: "Mpempe",
     description: "A shared baby wishlist that reads product pages and checks them against your needs.",
   },
   nav: { list: "Wishlist", checklist: "Checklist", settings: "Settings", main: "Main" },
@@ -28,7 +28,7 @@ const en = {
     copied: "Copied",
   },
   auth: {
-    appName: "Nini",
+    appName: "Mpempe",
     tagline: "Our baby wishlist, checked and shared.",
     email: "Email",
     sendCode: "Send sign-in code",
